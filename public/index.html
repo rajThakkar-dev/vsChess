@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111716">
+  <title>vsChess</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-content">
+      <a href="/" class="brand"><span class="brand-icon" aria-hidden="true">♞</span>vsChess</a>
+      <nav class="header-actions" aria-label="Game and agent">
+        <button class="button secondary" id="library-button">Saved games</button>
+        <button class="button secondary" id="setup-button">Connect an agent</button>
+      </nav>
+    </div>
+  </header>
+  <main class="layout">
+    <section class="play-area" aria-label="Chessboard">
+      <div class="board-top">
+        <div class="player" id="opponent"></div>
+        <p class="turn" id="turn" role="status">Loading the board…</p>
+      </div>
+      <div class="board" id="board" aria-label="Chess squares" aria-busy="true"></div>
+      <div class="player" id="player"></div>
+    </section>
+    <aside class="sidebar" aria-label="Game controls">
+      <section class="panel game-panel">
+        <div class="section-top">
+          <h1>Game</h1>
+          <span id="connection" class="connection" role="status">Connecting board</span>
+        </div>
+        <p class="agent-status" id="agent-status" role="status">No agent check-in yet</p>
+        <p class="hint" id="hint"></p>
+        <p class="premove-status" id="premove-status" role="status"></p>
+        <button class="button secondary" id="cancel-premove" type="button" hidden>Cancel premove</button>
+        <div class="move-list">
+          <h2>Move history</h2>
+          <div class="moves" id="moves"></div>
+        </div>
+        <form id="move-form">
+          <label for="notation">Enter a move</label>
+          <div class="form-row">
+            <input id="notation" placeholder="e4 or e2e4" maxlength="20" autocomplete="off" spellcheck="false" disabled>
+            <button class="button primary" id="play-button" disabled>Play</button>
+          </div>
+        </form>
+        <p class="error" id="error" role="alert"></p>
+        <div class="game-actions">
+          <a class="button secondary" id="live-pgn" hidden>Export PGN</a>
+          <button class="button secondary" id="resign" disabled>Resign</button>
+          <button class="button primary" id="review-game" hidden>Review game</button>
+        </div>
+      </section>
+      <section class="panel new-panel">
+        <h2>New game</h2>
+        <div class="form-row">
+          <select id="color" aria-label="Your color for a new game">
+            <option value="w">Play as White</option>
+            <option value="b">Play as Black</option>
+          </select>
+          <button class="button secondary" id="new-game" disabled>Start</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+  <dialog id="setup" aria-labelledby="setup-heading">
+    <div class="section-top">
+      <h2 id="setup-heading">Connect an agent</h2>
+      <form method="dialog"><button class="button secondary">Close</button></form>
+    </div>
+    <ol>
+      <li>
+        <strong>Register the MCP server.</strong> Copy this command into PowerShell, then open a fresh Codex session.
+        <pre id="mcp-command" class="prompt">Loading…</pre>
+        <button class="button secondary" data-copy="mcp-command">Copy command</button>
+        <details>
+          <summary>Other local MCP clients</summary>
+          <p>Add this entry to your client’s MCP configuration and restart the client.</p>
+          <pre id="mcp-config" class="prompt"></pre>
+          <button class="button secondary" data-copy="mcp-config">Copy configuration</button>
+        </details>
+      </li>
+      <li>
+        <strong>Test the connection.</strong> Click to copy the test prompt and send it to the agent.
+        <p id="test-prompt" hidden>Call the vsChess test_connection MCP tool now and tell me if it succeeds. Do not start a game yet.</p>
+        <button class="button secondary" data-copy="test-prompt">Test connection</button>
+        <p id="test-status" role="status">Waiting for a test from your agent.</p>
+      </li>
+      <li>
+        <strong>Start playing.</strong> Send this prompt to the same agent. Keep its session active while you play.
+        <p class="prompt" id="agent-prompt">Play chess with me using the vsChess MCP tools. Read the game with get_game. On your turn, submit one legal move with play_move and the current version. On my turn, call wait_for_turn. Continue for this game until it ends or I ask you to stop.</p>
+        <button class="button primary" data-copy="agent-prompt">Copy play prompt</button>
+      </li>
+    </ol>
+    <p id="copy-status" role="status"></p>
+  </dialog>
+  <dialog id="library" aria-labelledby="library-heading">
+    <div class="section-top">
+      <h2 id="library-heading">Saved games</h2>
+      <form method="dialog"><button class="button secondary">Close</button></form>
+    </div>
+    <div id="game-list" class="game-list" aria-live="polite"></div>
+  </dialog>
+  <dialog id="review" aria-labelledby="review-heading">
+    <div class="section-top">
+      <h2 id="review-heading">Review game</h2>
+      <form method="dialog"><button class="button secondary">Close</button></form>
+    </div>
+    <p id="review-status" class="hint" role="status"></p>
+    <div class="review-layout" id="review-content" hidden>
+      <section aria-label="Review position">
+        <div class="review-board-wrap">
+          <div class="board" id="review-board" aria-label="Review chess squares"></div>
+          <div id="review-arrows" aria-hidden="true"></div>
+        </div>
+        <section class="review-branch" id="review-branch" hidden aria-label="Compare moves">
+          <div class="review-tabs">
+            <button id="branch-before" class="button secondary">Compare</button>
+            <button id="branch-played" class="button secondary">Played</button>
+            <button id="branch-better" class="button secondary">Engine</button>
+            <button id="branch-try" class="button secondary">Try it</button>
+          </div>
+          <div id="branch-line" class="branch-line" aria-label="Play through the suggested line"></div>
+          <div id="review-promotion" class="branch-line" hidden aria-label="Choose a promotion"></div>
+          <p id="branch-feedback" role="status"></p>
+        </section>
+        <div class="review-nav">
+          <button class="button secondary" id="review-first" aria-label="Starting position">First</button>
+          <button class="button secondary" id="review-prev" aria-label="Previous move">Previous</button>
+          <button class="button secondary" id="review-next" aria-label="Next move">Next</button>
+          <button class="button secondary" id="review-last" aria-label="Final position">Last</button>
+        </div>
+      </section>
+      <section aria-label="Moves and coaching">
+        <section id="analysis-panel" aria-labelledby="analysis-heading" hidden>
+          <div class="section-top">
+            <h3 id="analysis-heading">Turning points</h3>
+            <button class="button secondary" id="analyze-game">Analyze game</button>
+          </div>
+          <p id="analysis-status" class="hint" role="status"></p>
+          <progress id="analysis-progress" hidden aria-label="Moves analyzed"></progress>
+          <div id="turning-points"></div>
+          <p id="point-explanation" class="hint" hidden></p>
+        </section>
+        <details class="review-history" open>
+          <summary>Game moves</summary>
+          <div id="review-moves" class="moves"></div>
+        </details>
+        <div class="game-actions"><a id="review-pgn" class="button secondary">Export PGN</a></div>
+        <details id="coaching" hidden aria-label="Agent coaching">
+          <summary>Agent notes</summary>
+          <p id="coach-hint" class="hint">Send the review prompt to your agent to get up to three turning points.</p>
+          <button class="button secondary" id="coach-prompt">Copy review prompt</button>
+          <p id="coach-status" class="hint" role="status"></p>
+          <div id="coach-notes" class="coach-notes"></div>
+          <form id="practice" hidden>
+            <label for="practice-move">Try a move from this position</label>
+            <div class="form-row">
+              <input id="practice-move" placeholder="Nf3 or g1f3" maxlength="20" autocomplete="off" spellcheck="false" required>
+              <button class="button primary">Try</button>
+            </div>
+          </form>
+          <p id="practice-status" class="hint" role="status"></p>
+        </details>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="promotion">
+    <h2>Promote pawn</h2>
+    <form class="promotion-options" method="dialog">
+      <button class="button secondary" value="q">Queen</button>
+      <button class="button secondary" value="r">Rook</button>
+      <button class="button secondary" value="b">Bishop</button>
+      <button class="button secondary" value="n">Knight</button>
+      <button class="button secondary" value="">Cancel</button>
+    </form>
+  </dialog>
+</body>
+</html>
